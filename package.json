@@ -1,7 +1,7 @@
 {
   "name": "orion-loteria",
   "productName": "Orion Loteria",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Gerador e analisador de jogos da Mega-Sena e Lotofácil",
   "author": "Munhrar <noreply@users.noreply.github.com>",
   "homepage": "https://github.com/Munhrar",
