@@ -1,0 +1,2443 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LotoPro Caixa — Gerador & Analisador Oficial (Mega-Sena e Lotofácil)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- jsPDF para exportação profissional em PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- SheetJS (xlsx) para leitura das planilhas oficiais da Caixa (Mega-Sena.xlsx / Lotofácil.xlsx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            mega: {
+              50: '#eefbf3',
+              100: '#d6f5e3',
+              500: '#10b981',
+              600: '#008744',
+              700: '#006633',
+              800: '#004d26',
+            },
+            loto: {
+              50: '#fdf2fc',
+              100: '#fae3f8',
+              500: '#c026d3',
+              600: '#930089',
+              700: '#75006d',
+              800: '#580052',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+
+    /* Tooltip customizada acessível e responsiva */
+    .tooltip-container {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .tooltip-box {
+      visibility: hidden;
+      opacity: 0;
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      width: max-content;
+      max-width: 280px;
+      background-color: #0f172a;
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.75rem;
+      line-height: 1.4;
+      font-weight: 500;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.35);
+      z-index: 50;
+      transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+      pointer-events: none;
+      text-align: left;
+    }
+    .tooltip-box::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      margin-left: -6px;
+      border-width: 6px;
+      border-style: solid;
+      border-color: #0f172a transparent transparent transparent;
+    }
+    .tooltip-container:hover .tooltip-box,
+    .tooltip-container:focus-within .tooltip-box {
+      visibility: visible;
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Esferas das loterias */
+    .ball-mega {
+      background: radial-gradient(circle at 30% 30%, #20c975, #006633);
+      box-shadow: 0 2px 6px rgba(0, 102, 51, 0.3);
+    }
+    .ball-loto {
+      background: radial-gradient(circle at 30% 30%, #c026d3, #75006d);
+      box-shadow: 0 2px 6px rgba(147, 0, 137, 0.3);
+    }
+
+    /* Animação suave de entrada */
+    .fade-in {
+      animation: fadeIn 0.25s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast / Notificação Flutuante (Substitui alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Modal de Confirmação Customizado -->
+  <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 fade-in">
+      <h3 id="confirm-title" class="text-lg font-bold text-slate-900 mb-2">Confirmar ação</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-6">Tem certeza que deseja prosseguir?</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancelar</button>
+        <button id="confirm-ok" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cabeçalho Principal & Navegação por Abas com Ícones -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+        <!-- Marca -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('welcome')">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-mega-600 via-teal-600 to-loto-600 flex items-center justify-center text-white shadow-md">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <circle cx="8" cy="8" r="3.5" />
+                <circle cx="16" cy="8" r="3.5" />
+                <circle cx="12" cy="15.5" r="3.5" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">
+                LotoPro <span class="text-mega-600">Caixa</span>
+              </h1>
+              <p class="text-[11px] font-medium text-slate-500">Fonte Exclusiva: Caixa Econômica Federal</p>
+            </div>
+          </div>
+
+          <!-- Status Rápido Offline/Online -->
+          <div id="header-db-badge" class="md:hidden flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="mobile-db-count">Base Offline Pronta</span>
+          </div>
+        </div>
+
+        <!-- Abas de Navegação com Ícones Correspondentes -->
+        <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0" aria-label="Navegação Principal">
+          <!-- Aba 1: Boas-Vindas -->
+          <button id="tab-btn-welcome" onclick="switchTab('welcome')" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition whitespace-nowrap bg-slate-900 text-white shadow-xs">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+            </svg>
+            <span>Boas-Vindas & Base Caixa</span>
+          </button>
+
+          <!-- Aba 2: Mega-Sena -->
+          <button id="tab-btn-megasena" onclick="switchTab('megasena')" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition whitespace-nowrap text-slate-600 hover:bg-mega-50 hover:text-mega-700">
+            <!-- Ícone Trevo / Esfera Mega-Sena -->
+            <svg class="w-4 h-4 shrink-0 text-mega-600" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 2a4.5 4.5 0 00-3.36 7.5A4.5 4.5 0 004.5 16.5c1.73 0 3.23-.98 3.98-2.42L11 16.6V21h2v-4.4l2.52-2.52A4.49 4.49 0 0019.5 16.5a4.5 4.5 0 00-4.14-7A4.5 4.5 0 0012 2z" />
+            </svg>
+            <span>Mega-Sena</span>
+          </button>
+
+          <!-- Aba 3: Lotofácil -->
+          <button id="tab-btn-lotofacil" onclick="switchTab('lotofacil')" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition whitespace-nowrap text-slate-600 hover:bg-loto-50 hover:text-loto-700">
+            <!-- Ícone Grade / Estrela Lotofácil -->
+            <svg class="w-4 h-4 shrink-0 text-loto-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17.5 14v7M14 17.5h7" />
+            </svg>
+            <span>Lotofácil</span>
+          </button>
+
+          <!-- Aba 4: Jogos Salvos & Conferidor -->
+          <button id="tab-btn-saved" onclick="switchTab('saved')" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition whitespace-nowrap text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+            <svg class="w-4 h-4 shrink-0 text-amber-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+            </svg>
+            <span>Jogos Salvos</span>
+            <span id="saved-badge-count" class="ml-0.5 px-2 py-0.5 text-xs rounded-full bg-slate-200 text-slate-800 font-bold">0</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTEÚDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- TELA 1: BOAS-VINDAS & SINCRONIZAÇÃO OFICIAL CAIXA                     -->
+    <!-- ===================================================================== -->
+    <section id="view-welcome" class="fade-in space-y-6">
+      <!-- Banner Hero -->
+      <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+        <div class="relative z-10 max-w-3xl space-y-3">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            100% Oficial Caixa Econômica Federal • Base Offline Integrada
+          </span>
+          <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+            Bem-vindo ao <span class="text-emerald-400">LotoPro Caixa</span>
+          </h2>
+          <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+            Gere apostas inteligentes para <strong>Mega-Sena</strong> e <strong>Lotofácil</strong> com base exclusiva nos resultados oficiais da Caixa Econômica Federal desde o concurso #1 até o mais recente.
+          </p>
+          <div class="pt-2 flex flex-wrap gap-3">
+            <button onclick="switchTab('megasena')" class="px-5 py-3 rounded-xl bg-mega-600 hover:bg-mega-500 text-white font-bold text-sm shadow-lg transition flex items-center gap-2">
+              <span>Criar Jogos Mega-Sena</span>
+              <span>→</span>
+            </button>
+            <button onclick="switchTab('lotofacil')" class="px-5 py-3 rounded-xl bg-loto-600 hover:bg-loto-500 text-white font-bold text-sm shadow-lg transition flex items-center gap-2">
+              <span>Criar Jogos Lotofácil</span>
+              <span>→</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Painel de Sincronização Oficial Caixa & Base Offline -->
+      <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+              </svg>
+              <span>Base de Dados Oficial Caixa (Offline & Incremental)</span>
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+              Consulta exclusivamente <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800 font-mono text-xs">servicebus2.caixa.gov.br</code> ou importa a planilha oficial <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800 font-mono text-xs">Mega-Sena.xlsx</code> / <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800 font-mono text-xs">Lotofácil.xlsx</code>.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btn-sync-all" onclick="startIncrementalOfficialSync()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
+              <svg id="sync-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Baixar / Atualizar Novos Concursos</span>
+            </button>
+            <button id="btn-stop-sync" onclick="stopOfficialSync()" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold transition">
+              Pausar
+            </button>
+          </div>
+        </div>
+
+        <!-- Gerenciamento de Arquivo Local (.xlsx oficial Caixa ou .json) no Telefone ou Computador -->
+        <div class="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Arquivo Local da Base (Planilha Oficial .xlsx Caixa ou .json)</span>
+              <span id="local-file-status-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">Armazenamento Interno (IndexedDB)</span>
+            </div>
+            <p id="local-file-meta" class="text-xs text-slate-600">
+              Nenhum arquivo externo vinculado. Você pode importar a planilha oficial <code class="bg-white px-1 rounded border border-slate-200">Mega-Sena.xlsx</code> / <code class="bg-white px-1 rounded border border-slate-200">Lotofácil.xlsx</code> da Caixa ou um backup <code class="bg-white px-1 rounded border border-slate-200">.json</code>.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <!-- Input oculto universal para celular (Android/iOS) e desktop aceitando .xlsx, .xls e .json -->
+            <input type="file" id="input-local-db-file" accept=".xlsx,.xls,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/json" class="hidden" onchange="handleLegacyFileSelected(event)" />
+
+            <button type="button" onclick="chooseLocalDatabaseFile()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold shadow-2xs transition cursor-pointer">
+              <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+              </svg>
+              <span>Escolher Arquivo (.xlsx / .json)</span>
+            </button>
+
+            <button type="button" onclick="saveLocalDatabaseFile()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+              </svg>
+              <span>Salvar Backup Local (.json)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Progresso de Download Incremental -->
+        <div id="sync-progress-wrapper" class="hidden bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold text-slate-700">
+            <span id="sync-status-label">Conectando ao servidor oficial da Caixa...</span>
+            <span id="sync-percent-label">0%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div id="sync-progress-bar" class="h-full bg-gradient-to-r from-mega-600 to-loto-600 transition-all duration-200" style="width: 0%"></div>
+          </div>
+          <p id="sync-detail-label" class="text-xs text-slate-500">Aguardando resposta oficial...</p>
+        </div>
+
+        <!-- Cards de Status das Duas Loterias -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <!-- Status Mega-Sena -->
+          <div class="rounded-2xl border border-mega-100 bg-mega-50/40 p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-mega-600 text-white flex items-center justify-center font-bold shadow-xs">MS</div>
+                <div>
+                  <h4 class="font-bold text-slate-900">Mega-Sena (Base Oficial)</h4>
+                  <p class="text-xs text-slate-500">Concurso #1 até o mais recente</p>
+                </div>
+              </div>
+              <span id="mega-sync-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Pronta Offline</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <div class="bg-white p-3 rounded-xl border border-slate-100">
+                <span class="text-[11px] text-slate-500 block">Concursos na Base</span>
+                <strong id="welcome-mega-total" class="text-base font-extrabold text-slate-900">0</strong>
+              </div>
+              <div class="bg-white p-3 rounded-xl border border-slate-100">
+                <span class="text-[11px] text-slate-500 block">Último Concurso</span>
+                <strong id="welcome-mega-latest" class="text-base font-extrabold text-mega-700">#—</strong>
+              </div>
+              <div class="bg-white p-3 rounded-xl border border-slate-100">
+                <span class="text-[11px] text-slate-500 block">Data Sorteio</span>
+                <strong id="welcome-mega-date" class="text-xs font-bold text-slate-800">—</strong>
+              </div>
+            </div>
+            <div>
+              <span class="text-[11px] font-semibold text-slate-500 block mb-1.5">Últimas Dezenas Sorteadas (Caixa):</span>
+              <div id="welcome-mega-balls" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Status Lotofácil -->
+          <div class="rounded-2xl border border-loto-100 bg-loto-50/40 p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-loto-600 text-white flex items-center justify-center font-bold shadow-xs">LF</div>
+                <div>
+                  <h4 class="font-bold text-slate-900">Lotofácil (Base Oficial)</h4>
+                  <p class="text-xs text-slate-500">Concurso #1 até o mais recente</p>
+                </div>
+              </div>
+              <span id="loto-sync-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-fuchsia-100 text-fuchsia-800">Pronta Offline</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <div class="bg-white p-3 rounded-xl border border-slate-100">
+                <span class="text-[11px] text-slate-500 block">Concursos na Base</span>
+                <strong id="welcome-loto-total" class="text-base font-extrabold text-slate-900">0</strong>
+              </div>
+              <div class="bg-white p-3 rounded-xl border border-slate-100">
+                <span class="text-[11px] text-slate-500 block">Último Concurso</span>
+                <strong id="welcome-loto-latest" class="text-base font-extrabold text-loto-700">#—</strong>
+              </div>
+              <div class="bg-white p-3 rounded-xl border border-slate-100">
+                <span class="text-[11px] text-slate-500 block">Data Sorteio</span>
+                <strong id="welcome-loto-date" class="text-xs font-bold text-slate-800">—</strong>
+              </div>
+            </div>
+            <div>
+              <span class="text-[11px] font-semibold text-slate-500 block mb-1.5">Últimas Dezenas Sorteadas (Caixa):</span>
+              <div id="welcome-loto-balls" class="flex flex-wrap gap-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guia Rápido dos Modos Estatísticos Disponíveis -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold mb-3">NMS</div>
+          <h4 class="font-bold text-slate-900 text-sm">NMS — Números Mais Sorteados</h4>
+          <p class="text-xs text-slate-600 mt-1 leading-relaxed">Analisa toda a história desde o concurso #1 até hoje e prioriza as dezenas com maior frequência absoluta de aparições na Caixa.</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold mb-3">🔥</div>
+          <h4 class="font-bold text-slate-900 text-sm">Números Quentes & Menos Sorteados</h4>
+          <p class="text-xs text-slate-600 mt-1 leading-relaxed">Identifica as dezenas em alta nos últimos concursos (Quentes) ou aquelas com menor frequência histórica (Menos Sorteados).</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+          <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold mb-3">50/50</div>
+          <h4 class="font-bold text-slate-900 text-sm">Meio a Meio Inteligente</h4>
+          <p class="text-xs text-slate-600 mt-1 leading-relaxed">Cruza e equilibra metade das dezenas entre <strong>Quentes + NMS</strong> ou <strong>Quentes + Menos Sorteados</strong>, tanto no modo Automático quanto Manual.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TELA 2 & 3: GERADOR & ANALISADOR (MEGA-SENA / LOTOFÁCIL)              -->
+    <!-- ===================================================================== -->
+    <section id="view-generator" class="hidden fade-in space-y-6">
+      <!-- Cabeçalho Contextual da Loteria Ativa -->
+      <div id="gen-banner" class="rounded-3xl p-6 text-white shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-mega-700">
+        <div class="flex items-center gap-4">
+          <div id="gen-icon-box" class="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
+            <!-- Preenchido via JS -->
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="gen-title" class="text-2xl font-extrabold tracking-tight">Mega-Sena</h2>
+              <span id="gen-db-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20">0 concursos carregados</span>
+            </div>
+            <p id="gen-subtitle" class="text-sm text-white/85 mt-0.5">Escolha de 6 a 15 dezenas entre 01 e 60 com análise estatística oficial Caixa.</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 bg-black/20 p-1.5 rounded-2xl self-start md:self-auto">
+          <button id="mode-type-auto" onclick="setCreationType('auto')" class="px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-xs transition">
+            ⚡ Automático
+          </button>
+          <button id="mode-type-manual" onclick="setCreationType('manual')" class="px-4 py-2 rounded-xl text-sm font-bold text-white/90 hover:text-white transition">
+            ✍️ Manual Assistido
+          </button>
+        </div>
+      </div>
+
+      <!-- Grid Principal: Configuração & Volante / Resultados -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- COLUNA ESQUERDA (5 cols): Estratégia Estatística & Parâmetros -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-5">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">1. Escolha o Modo Estatístico</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Passe o mouse ou toque no ícone <span class="font-bold text-slate-700">(?)</span> para ver os detalhes de cada estratégia.</p>
+            </div>
+
+            <!-- Lista de Modos Estatísticos com Tooltips -->
+            <div id="stat-modes-list" class="space-y-2.5">
+              <!-- Modo 1: NMS -->
+              <label class="stat-mode-card flex items-start gap-3 p-3.5 rounded-2xl border-2 border-slate-200 cursor-pointer hover:border-slate-300 transition" data-mode="nms">
+                <input type="radio" name="statMode" value="nms" class="mt-1 accent-slate-900" checked onchange="onStatModeChange('nms')" />
+                <div class="flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-900">NMS (Números Mais Sorteados)</span>
+                    <div class="tooltip-container" tabindex="0">
+                      <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center cursor-help">?</span>
+                      <div class="tooltip-box">
+                        <strong class="text-emerald-300 block mb-1">NMS — Números Mais Sorteados</strong>
+                        Significa <strong>Números Mais Sorteados</strong> em toda a história oficial da Caixa Econômica Federal (do 1º concurso até o mais recente). Prioriza as dezenas com maior contagem acumulada de sorteios.
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">Baseado na frequência histórica total da Caixa.</p>
+                </div>
+              </label>
+
+              <!-- Modo 2: Números Quentes -->
+              <label class="stat-mode-card flex items-start gap-3 p-3.5 rounded-2xl border-2 border-slate-200 cursor-pointer hover:border-slate-300 transition" data-mode="hot">
+                <input type="radio" name="statMode" value="hot" class="mt-1 accent-slate-900" onchange="onStatModeChange('hot')" />
+                <div class="flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-900">Números Quentes</span>
+                    <div class="tooltip-container" tabindex="0">
+                      <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center cursor-help">?</span>
+                      <div class="tooltip-box">
+                        <strong class="text-rose-300 block mb-1">Números Quentes (Tendência Recente)</strong>
+                        Dezenas que mais saíram nos <strong>últimos 30 concursos</strong> oficiais da Caixa. Ideal para capturar tendências atuais de curto prazo.
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">Maior frequência nos últimos 30 concursos.</p>
+                </div>
+              </label>
+
+              <!-- Modo 3: Números Menos Sorteados -->
+              <label class="stat-mode-card flex items-start gap-3 p-3.5 rounded-2xl border-2 border-slate-200 cursor-pointer hover:border-slate-300 transition" data-mode="cold">
+                <input type="radio" name="statMode" value="cold" class="mt-1 accent-slate-900" onchange="onStatModeChange('cold')" />
+                <div class="flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-900">Números Menos Sorteados</span>
+                    <div class="tooltip-container" tabindex="0">
+                      <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center cursor-help">?</span>
+                      <div class="tooltip-box">
+                        <strong class="text-sky-300 block mb-1">Números Menos Sorteados (Frios)</strong>
+                        Seleciona as dezenas com menor número de aparições na história oficial da Caixa, apostando no equilíbrio estatístico de retorno à média.
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">Menor incidência histórica desde o 1º sorteio.</p>
+                </div>
+              </label>
+
+              <!-- Modo 4: Meio a Meio (Quentes + Mais Sorteados / NMS) -->
+              <label class="stat-mode-card flex items-start gap-3 p-3.5 rounded-2xl border-2 border-slate-200 cursor-pointer hover:border-slate-300 transition" data-mode="half_hot_nms">
+                <input type="radio" name="statMode" value="half_hot_nms" class="mt-1 accent-slate-900" onchange="onStatModeChange('half_hot_nms')" />
+                <div class="flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-900">Meio a Meio: Quentes + Mais Sorteados (NMS)</span>
+                    <div class="tooltip-container" tabindex="0">
+                      <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center cursor-help">?</span>
+                      <div class="tooltip-box">
+                        <strong class="text-amber-300 block mb-1">Meio a Meio (Quentes × NMS)</strong>
+                        Cruza e compara o ranking dos <strong>Números Quentes</strong> (últimos 30 jogos) com os <strong>NMS (Números Mais Sorteados)</strong> de toda a história, montando cada aposta com 50% de cada grupo.
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">50% Números Quentes + 50% Números Mais Sorteados.</p>
+                </div>
+              </label>
+
+              <!-- Modo 5: Meio a Meio (Quentes + Menos Sorteados) -->
+              <label class="stat-mode-card flex items-start gap-3 p-3.5 rounded-2xl border-2 border-slate-200 cursor-pointer hover:border-slate-300 transition" data-mode="half_hot_cold">
+                <input type="radio" name="statMode" value="half_hot_cold" class="mt-1 accent-slate-900" onchange="onStatModeChange('half_hot_cold')" />
+                <div class="flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-900">Meio a Meio: Quentes + Menos Sorteados</span>
+                    <div class="tooltip-container" tabindex="0">
+                      <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center cursor-help">?</span>
+                      <div class="tooltip-box">
+                        <strong class="text-purple-300 block mb-1">Meio a Meio (Quentes × Menos Sorteados)</strong>
+                        Equilibra 50% de dezenas em alta recente (<strong>Quentes</strong>) com 50% de dezenas de baixa frequência histórica (<strong>Menos Sorteados</strong>).
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">50% Números Quentes + 50% Números Menos Sorteados.</p>
+                </div>
+              </label>
+
+              <!-- Modo 6: Repetidas de Sorteios Anteriores (Modo Alternativo) -->
+              <label class="stat-mode-card flex items-start gap-3 p-3.5 rounded-2xl border-2 border-slate-200 cursor-pointer hover:border-slate-300 transition" data-mode="recent_drawn">
+                <input type="radio" name="statMode" value="recent_drawn" class="mt-1 accent-slate-900" onchange="onStatModeChange('recent_drawn')" />
+                <div class="flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm text-slate-900">Repetidas de Sorteios Anteriores</span>
+                    <div class="tooltip-container" tabindex="0">
+                      <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center cursor-help">?</span>
+                      <div class="tooltip-box">
+                        <strong class="text-teal-300 block mb-1">Repetidas de Sorteios Anteriores (Modo Alternativo)</strong>
+                        Gera apostas utilizando <strong>exclusivamente</strong> as dezenas que foram sorteadas nos concursos anteriores mais recentes da Caixa (pool formado pelos últimos sorteios oficiais).
+                      </div>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">Usa somente dezenas que saíram nos últimos concursos.</p>
+                </div>
+              </label>
+            </div>
+
+            <!-- Parâmetros de Quantidade de Dezenas e Quantidade de Jogos -->
+            <div class="pt-3 border-t border-slate-100 space-y-4">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="input-dezenas-count" class="block text-xs font-bold text-slate-700 mb-1">Dezenas por Jogo</label>
+                  <select id="input-dezenas-count" onchange="onDezenasCountChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-slate-900">
+                    <!-- Preenchido via JS -->
+                  </select>
+                </div>
+
+                <div>
+                  <label for="input-games-qty" class="block text-xs font-bold text-slate-700 mb-1">Quantos Jogos Criar?</label>
+                  <input id="input-games-qty" type="number" min="1" max="100" value="5" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-slate-900" />
+                </div>
+              </div>
+
+              <!-- Filtro Inteligente Extra: Equilíbrio Pares/Ímpares -->
+              <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <div>
+                  <span class="text-xs font-bold text-slate-800 block">Filtro Inteligente: Equilíbrio Pares/Ímpares</span>
+                  <span class="text-[11px] text-slate-500">Evita jogos só com pares ou só com ímpares</span>
+                </div>
+                <input id="filter-balanced-parity" type="checkbox" checked class="w-4 h-4 accent-slate-900 rounded" />
+              </label>
+
+              <!-- Botão Principal de Ação (Modo Automático) -->
+              <div id="auto-action-box">
+                <button id="btn-generate-auto" onclick="generateAutomaticGames()" class="w-full py-3.5 px-5 rounded-2xl text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2 bg-mega-600 hover:bg-mega-700">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                  <span>Gerar Jogos Automaticamente</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel Comparativo Estatístico do Modo Atual -->
+          <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-bold text-slate-900">Raio-X Estatístico (Base Caixa)</h4>
+              <span id="pool-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">NMS Ativo</span>
+            </div>
+            <p id="pool-explanation" class="text-xs text-slate-600 leading-relaxed"></p>
+            <div id="pool-preview-balls" class="flex flex-wrap gap-1.5 pt-1"></div>
+          </div>
+        </div>
+
+        <!-- COLUNA DIREITA (7 cols): Volante Manual (se ativo) + Jogos Gerados + Exportação -->
+        <div class="lg:col-span-7 space-y-6">
+
+          <!-- VOLANTE INTERATIVO PARA CRIAÇÃO MANUAL (Exibido quando "Manual Assistido" está selecionado) -->
+          <div id="manual-board-card" class="hidden bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Volante Manual Assistido</h3>
+                <p class="text-xs text-slate-500">
+                  As dezenas com borda destacada pertencem ao grupo <strong><span id="manual-hint-mode-name">NMS</span></strong>. Selecione <strong id="manual-target-count">6</strong> dezenas.
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="manual-selected-counter" class="px-3 py-1 rounded-full text-xs font-extrabold bg-slate-900 text-white">0 / 6</span>
+                <button onclick="clearManualSelection()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Limpar</button>
+              </div>
+            </div>
+
+            <!-- Legenda de Cores do Volante -->
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600 bg-slate-50 px-3 py-2 rounded-xl">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> Destaque Estatístico (Modo Ativo)</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-900 inline-block"></span> Dezena Selecionada</span>
+            </div>
+
+            <!-- Grade de Números (01-60 ou 01-25) -->
+            <div id="manual-number-grid" class="grid grid-cols-6 sm:grid-cols-10 gap-2">
+              <!-- Bolinhas geradas via JS -->
+            </div>
+
+            <!-- Controles de Adição Manual (Permite criar 1 ou replicar/completar vários jogos manuais) -->
+            <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <button onclick="autoCompleteRemainingManual()" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+                ✨ Completar Restantes pelo Modo Ativo
+              </button>
+
+              <button id="btn-add-manual-game" onclick="addManualGameToBatch()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold text-white bg-mega-600 hover:bg-mega-700 shadow-sm transition">
+                + Adicionar Jogo Manual à Lista
+              </button>
+            </div>
+          </div>
+
+          <!-- LISTA DE JOGOS GERADOS NA SESSÃO ATUAL -->
+          <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Jogos Gerados (<span id="generated-count-label">0</span>)</h3>
+                <p class="text-xs text-slate-500">Salve no aplicativo para conferir depois ou exporte em PDF / TXT.</p>
+              </div>
+
+              <!-- Botões de Salvar e Exportar (PDF / TXT) -->
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="saveAllCurrentGames()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                  </svg>
+                  Salvar no App
+                </button>
+
+                <button onclick="exportGamesToTXT('current')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-xs transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  Exportar TXT
+                </button>
+
+                <button onclick="exportGamesToPDF('current')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                  Exportar PDF
+                </button>
+
+                <button onclick="clearCurrentGeneratedGames()" title="Limpar lista atual" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Lista Renderizada dos Jogos -->
+            <div id="generated-games-list" class="space-y-3 max-h-[540px] overflow-y-auto pr-1">
+              <!-- Empty state inicial -->
+            </div>
+          </div>
+
+          <!-- RANKING COMPLETO DE FREQUÊNCIAS (TODAS AS DEZENAS) -->
+          <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-bold text-slate-900">Ranking de Frequência Oficial (Todas as Dezenas)</h4>
+              <span class="text-[11px] text-slate-500">Ordenado do mais sorteado para o menos sorteado</span>
+            </div>
+            <div id="frequency-ranking-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-56 overflow-y-auto pr-1">
+              <!-- Preenchido via JS -->
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TELA 4: JOGOS SALVOS & CONFERIDOR AUTOMÁTICO DE ACERTOS               -->
+    <!-- ===================================================================== -->
+    <section id="view-saved" class="hidden fade-in space-y-6">
+      <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900">Meus Jogos Salvos & Conferidor Oficial</h2>
+          <p class="text-sm text-slate-600 mt-0.5">Gerencie suas apostas salvas, exporte em PDF/TXT e confira automaticamente seus acertos com os resultados da Caixa.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="saved-filter-lottery" onchange="renderSavedGames()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+            <option value="all">Todas as Loterias</option>
+            <option value="megasena">Apenas Mega-Sena</option>
+            <option value="lotofacil">Apenas Lotofácil</option>
+          </select>
+
+          <button onclick="exportGamesToTXT('saved')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white transition">
+            Exportar Salvos (TXT)
+          </button>
+
+          <button onclick="exportGamesToPDF('saved')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition">
+            Exportar Salvos (PDF)
+          </button>
+
+          <button onclick="confirmDeleteAllSaved()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 transition">
+            Limpar Tudo
+          </button>
+        </div>
+      </div>
+
+      <!-- Lista de Jogos Salvos com Conferência em Tempo Real -->
+      <div id="saved-games-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Preenchido via JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Rodapé -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p><strong>LotoPro Caixa</strong> — Dados históricos e concursos obtidos exclusivamente da API oficial da Caixa Econômica Federal.</p>
+      <p>Armazenamento Offline Local (IndexedDB + LocalStorage)</p>
+    </div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- LÓGICA COMPLETA: INDEXEDDB, API CAIXA, ESTATÍSTICAS, PDF/TXT, CONFERIDOR -->
+  <!-- ======================================================================= -->
+  <script>
+    /***************************************************************************
+     * 1. CONFIGURAÇÃO E ENDPOINTS EXCLUSIVOS DA CAIXA ECONÔMICA FEDERAL
+     ***************************************************************************/
+    const CAIXA_ENDPOINTS = {
+      megasena: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/megasena',
+      lotofacil: 'https://servicebus2.caixa.gov.br/portaldeloterias/api/lotofacil',
+    };
+
+    const LOTTERY_CONFIG = {
+      megasena: {
+        id: 'megasena',
+        name: 'Mega-Sena',
+        maxNumber: 60,
+        minPick: 6,
+        maxPick: 15,
+        defaultPick: 6,
+        hotWindow: 30,
+        topPoolSize: 18,
+        themeBg: 'bg-mega-700',
+        btnBg: 'bg-mega-600 hover:bg-mega-700',
+        ballClass: 'ball-mega',
+        subtitle: 'Escolha de 6 a 15 dezenas entre 01 e 60 com análise estatística oficial Caixa.',
+      },
+      lotofacil: {
+        id: 'lotofacil',
+        name: 'Lotofácil',
+        maxNumber: 25,
+        minPick: 15,
+        maxPick: 20,
+        defaultPick: 15,
+        hotWindow: 30,
+        topPoolSize: 17,
+        themeBg: 'bg-loto-700',
+        btnBg: 'bg-loto-600 hover:bg-loto-700',
+        ballClass: 'ball-loto',
+        subtitle: 'Escolha de 15 a 20 dezenas entre 01 e 25 com análise estatística oficial Caixa.',
+      },
+    };
+
+    const MODE_LABELS = {
+      nms: 'NMS (Números Mais Sorteados)',
+      hot: 'Números Quentes',
+      cold: 'Números Menos Sorteados',
+      half_hot_nms: 'Meio a Meio: Quentes + Mais Sorteados (NMS)',
+      half_hot_cold: 'Meio a Meio: Quentes + Menos Sorteados',
+      recent_drawn: 'Repetidas de Sorteios Anteriores',
+    };
+
+    // Estado global do aplicativo
+    const appState = {
+      activeTab: 'welcome',
+      activeLottery: 'megasena',
+      creationType: 'auto', // 'auto' | 'manual'
+      statMode: 'nms',
+      manualSelected: new Set(),
+      generatedGames: {
+        megasena: [],
+        lotofacil: [],
+      },
+      savedGames: [],
+      dbData: {
+        megasena: [], // Array de { numero, dataApuracao, listaDezenas: [int...] }
+        lotofacil: [],
+      },
+      statsCache: {
+        megasena: null,
+        lotofacil: null,
+      },
+      localFileHandle: null, // FileSystemFileHandle quando suportado (Desktop Chrome/Edge)
+      localFileName: null,
+      localFileLastSync: null,
+      syncAbortController: null,
+      isSyncing: false,
+    };
+
+    /***************************************************************************
+     * 2. BANCO DE DADOS OFFLINE (INDEXEDDB) PARA TODOS OS CONCURSOS DA CAIXA
+     ***************************************************************************/
+    const DB_NAME = 'LotoProCaixaOficialDB';
+    const DB_VERSION = 1;
+
+    function openOfflineDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains('megasena')) {
+            db.createObjectStore('megasena', { keyPath: 'numero' });
+          }
+          if (!db.objectStoreNames.contains('lotofacil')) {
+            db.createObjectStore('lotofacil', { keyPath: 'numero' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function saveDrawsToIndexedDB(lottery, drawsArray) {
+      if (!drawsArray || drawsArray.length === 0) return;
+      const db = await openOfflineDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(lottery, 'readwrite');
+        const store = tx.objectStore(lottery);
+        for (const draw of drawsArray) {
+          store.put(draw);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadAllDrawsFromIndexedDB(lottery) {
+      const db = await openOfflineDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(lottery, 'readonly');
+        const store = tx.objectStore(lottery);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const sorted = (req.result || []).sort((a, b) => a.numero - b.numero);
+          resolve(sorted);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    /***************************************************************************
+     * 3. CONEXÃO EXCLUSIVA COM A API OFICIAL DA CAIXA ECONÔMICA FEDERAL
+     ***************************************************************************/
+    function normalizeCaixaDraw(raw) {
+      if (!raw || !raw.numero || !Array.isArray(raw.listaDezenas)) return null;
+      return {
+        numero: Number(raw.numero),
+        dataApuracao: raw.dataApuracao || 'Data oficial',
+        listaDezenas: raw.listaDezenas.map((d) => parseInt(d, 10)).sort((a, b) => a - b),
+      };
+    }
+
+    async function fetchOfficialCaixaContest(lottery, contestNumber = null, signal = null) {
+      const baseUrl = CAIXA_ENDPOINTS[lottery];
+      const url = contestNumber ? `${baseUrl}/${contestNumber}` : baseUrl;
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+        signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ao consultar Caixa (${url})`);
+      }
+      const data = await response.json();
+      return normalizeCaixaDraw(data);
+    }
+
+    /**
+     * Atualização Incremental Inteligente:
+     * Verifica quais concursos já existem no IndexedDB / arquivo local e baixa
+     * SOMENTE os concursos novos ou faltantes até o último concurso oficial da Caixa.
+     */
+    async function startIncrementalOfficialSync() {
+      if (appState.isSyncing) return;
+      appState.isSyncing = true;
+      appState.syncAbortController = new AbortController();
+      const signal = appState.syncAbortController.signal;
+
+      const wrapper = document.getElementById('sync-progress-wrapper');
+      const statusLabel = document.getElementById('sync-status-label');
+      const percentLabel = document.getElementById('sync-percent-label');
+      const detailLabel = document.getElementById('sync-detail-label');
+      const progressBar = document.getElementById('sync-progress-bar');
+      const btnStop = document.getElementById('btn-stop-sync');
+      const syncIcon = document.getElementById('sync-icon');
+
+      wrapper.classList.remove('hidden');
+      btnStop.classList.remove('hidden');
+      btnStop.classList.add('inline-flex');
+      syncIcon.classList.add('animate-spin');
+
+      let totalNewAddedOverall = 0;
+      const summaryMessages = [];
+
+      try {
+        for (const lottery of ['megasena', 'lotofacil']) {
+          if (signal.aborted) break;
+          const cfg = LOTTERY_CONFIG[lottery];
+          statusLabel.textContent = `Verificando novos concursos da ${cfg.name} na Caixa...`;
+          detailLabel.textContent = `Consultando último sorteio em ${CAIXA_ENDPOINTS[lottery]}`;
+
+          const latestDraw = await fetchOfficialCaixaContest(lottery, null, signal);
+          if (!latestDraw) throw new Error(`Não foi possível ler o último concurso de ${cfg.name}.`);
+
+          const latestNumber = latestDraw.numero;
+
+          // Mapeia concursos oficiais já armazenados localmente (ignorando bootstrap simulado)
+          const existingMap = new Map();
+          for (const d of appState.dbData[lottery]) {
+            if (!d.isBootstrap) {
+              existingMap.set(d.numero, d);
+            }
+          }
+
+          const cachedCount = existingMap.size;
+          const isLatestAlreadyCached = existingMap.has(latestNumber);
+
+          // Garante que o concurso mais recente seja gravado imediatamente
+          await saveDrawsToIndexedDB(lottery, [latestDraw]);
+          existingMap.set(latestNumber, latestDraw);
+
+          // Identifica apenas os números de concursos ausentes entre #1 e #latestNumber
+          const missingNumbers = [];
+          for (let n = 1; n <= latestNumber; n++) {
+            if (!existingMap.has(n)) {
+              missingNumbers.push(n);
+            }
+          }
+
+          if (missingNumbers.length === 0) {
+            const addedNow = isLatestAlreadyCached ? 0 : 1;
+            totalNewAddedOverall += addedNow;
+            statusLabel.textContent = `${cfg.name}: Base já está atualizada no concurso #${latestNumber}!`;
+            percentLabel.textContent = '100%';
+            progressBar.style.width = '100%';
+            detailLabel.textContent = `${cachedCount} concursos já estavam salvos localmente. Nenhum concurso pendente.`;
+            summaryMessages.push(`${cfg.name}: já atualizada (#${latestNumber})`);
+            appState.dbData[lottery] = await loadAllDrawsFromIndexedDB(lottery);
+            computeLotteryStatistics(lottery);
+            updateWelcomeDashboard();
+            continue;
+          }
+
+          // Download incremental apenas dos concursos faltantes
+          const BATCH_SIZE = 15;
+          let processedCount = 0;
+          let newlySavedForLottery = isLatestAlreadyCached ? 0 : 1;
+
+          for (let i = 0; i < missingNumbers.length; i += BATCH_SIZE) {
+            if (signal.aborted) break;
+            const batch = missingNumbers.slice(i, i + BATCH_SIZE);
+
+            const results = await Promise.allSettled(
+              batch.map((num) => fetchOfficialCaixaContest(lottery, num, signal))
+            );
+
+            const validDraws = [];
+            for (const res of results) {
+              if (res.status === 'fulfilled' && res.value) {
+                validDraws.push(res.value);
+              }
+            }
+
+            if (validDraws.length > 0) {
+              await saveDrawsToIndexedDB(lottery, validDraws);
+              newlySavedForLottery += validDraws.length;
+            }
+
+            processedCount += batch.length;
+            const pct = Math.min(100, Math.round((processedCount / missingNumbers.length) * 100));
+            statusLabel.textContent = `${cfg.name}: Baixando ${missingNumbers.length} novo(s) concurso(s) (${cachedCount} já em cache)...`;
+            percentLabel.textContent = `${pct}%`;
+            progressBar.style.width = `${pct}%`;
+            detailLabel.textContent = `${processedCount} de ${missingNumbers.length} novos concursos processados (até #${latestNumber})`;
+          }
+
+          totalNewAddedOverall += newlySavedForLottery;
+          summaryMessages.push(`${cfg.name}: +${newlySavedForLottery} novo(s)`);
+
+          // Recarregar memória e recalcular estatísticas imediatamente
+          appState.dbData[lottery] = await loadAllDrawsFromIndexedDB(lottery);
+          computeLotteryStatistics(lottery);
+          updateWelcomeDashboard();
+        }
+
+        // Se houver um arquivo local vinculado via File System Access API, grava automaticamente nele
+        if (appState.localFileHandle && totalNewAddedOverall > 0) {
+          await writeDatabaseToLinkedFileHandle();
+        } else if (totalNewAddedOverall > 0) {
+          appState.localFileLastSync = new Date().toLocaleString('pt-BR');
+          updateLocalFileStatusUI();
+        }
+
+        if (totalNewAddedOverall === 0) {
+          showToast(`Base já está 100% atualizada! (${summaryMessages.join(' | ')})`, 'info');
+        } else {
+          showToast(`Atualização incremental concluída: ${summaryMessages.join(' | ')}`, 'success');
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          showToast('Download pausado. Os novos concursos já baixados foram salvos localmente.', 'info');
+        } else {
+          console.warn('Aviso na conexão direta Caixa:', err);
+          statusLabel.textContent = 'Aviso de rede/CORS ao acessar servicebus2.caixa.gov.br diretamente pelo navegador.';
+          detailLabel.textContent = 'Sua base offline local e arquivo vinculado permanecem intactos e prontos para uso.';
+          showToast('Não foi possível conectar ao servidor da Caixa agora. Sua base local continua ativa!', 'warning');
+        }
+      } finally {
+        appState.isSyncing = false;
+        syncIcon.classList.remove('animate-spin');
+        btnStop.classList.add('hidden');
+        btnStop.classList.remove('inline-flex');
+        if (appState.activeTab !== 'welcome') {
+          renderGeneratorScreen();
+        }
+      }
+    }
+
+    function stopOfficialSync() {
+      if (appState.syncAbortController) {
+        appState.syncAbortController.abort();
+      }
+    }
+
+    /***************************************************************************
+     * 3.1 GERENCIADOR DE ARQUIVO LOCAL (.JSON) — TELEFONE E COMPUTADOR
+     ***************************************************************************/
+    function buildDatabaseExportPayload() {
+      return {
+        app: 'LotoPro Caixa',
+        version: 1,
+        source: 'Caixa Econômica Federal (Oficial)',
+        exportedAt: new Date().toISOString(),
+        megasena: (appState.dbData.megasena || []).filter((d) => !d.isBootstrap),
+        lotofacil: (appState.dbData.lotofacil || []).filter((d) => !d.isBootstrap),
+      };
+    }
+
+    function updateLocalFileStatusUI() {
+      const badge = document.getElementById('local-file-status-badge');
+      const meta = document.getElementById('local-file-meta');
+      if (!badge || !meta) return;
+
+      const megaRealCount = (appState.dbData.megasena || []).filter((d) => !d.isBootstrap).length;
+      const lotoRealCount = (appState.dbData.lotofacil || []).filter((d) => !d.isBootstrap).length;
+
+      if (appState.localFileName) {
+        badge.textContent = appState.localFileHandle
+          ? `Vinculado (Auto-Save): ${appState.localFileName}`
+          : `Importado: ${appState.localFileName}`;
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
+        meta.innerHTML = `Arquivo <strong>${appState.localFileName}</strong> ativo • Mega-Sena: <strong>${megaRealCount}</strong> concursos | Lotofácil: <strong>${lotoRealCount}</strong> concursos${appState.localFileLastSync ? ` • Atualizado em ${appState.localFileLastSync}` : ''}.`;
+      } else {
+        badge.textContent = 'Armazenamento Interno (IndexedDB)';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700';
+        meta.innerHTML = `Base interna com <strong>${megaRealCount}</strong> concursos oficiais da Mega-Sena e <strong>${lotoRealCount}</strong> da Lotofácil. Importe a planilha oficial <code class="bg-white px-1 rounded border border-slate-200">Mega-Sena.xlsx</code> / <code class="bg-white px-1 rounded border border-slate-200">Lotofácil.xlsx</code> ou um backup <code class="bg-white px-1 rounded border border-slate-200">.json</code>.`;
+      }
+    }
+
+    function chooseLocalDatabaseFile() {
+      // Aciona diretamente o seletor nativo de arquivos (funciona 100% em iframes, celular Android/iOS e computador)
+      const input = document.getElementById('input-local-db-file');
+      if (!input) {
+        showToast('Seletor de arquivos indisponível no momento.', 'warning');
+        return;
+      }
+      input.value = '';
+      input.click();
+    }
+
+    async function handleLegacyFileSelected(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        await processSelectedLocalFile(file, null);
+      } catch (err) {
+        console.error(err);
+        showToast('Erro ao ler o arquivo selecionado. Verifique se é uma planilha .xlsx da Caixa ou .json válido.', 'warning');
+      }
+    }
+
+    async function processSelectedLocalFile(file, fileHandle = null) {
+      const lowerName = file.name.toLowerCase();
+      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+        const buffer = await file.arrayBuffer();
+        await importCaixaExcelBuffer(buffer, file.name);
+      } else {
+        const text = await file.text();
+        await importDatabaseJsonContent(text, file.name, fileHandle);
+      }
+    }
+
+    /**
+     * Lê as planilhas oficiais exportadas pelo site da Caixa (ex: Mega-Sena.xlsx, Lotofácil.xlsx).
+     * Detecta automaticamente a linha de cabeçalho (Concurso, Data do Sorteio, Bola1..Bola6 ou Bola1..Bola15)
+     * e identifica se o arquivo pertence à Mega-Sena ou à Lotofácil.
+     */
+    async function importCaixaExcelBuffer(arrayBuffer, fileName) {
+      if (typeof XLSX === 'undefined') {
+        showToast('Biblioteca de leitura Excel (.xlsx) ainda carregando. Tente novamente em instantes.', 'warning');
+        return;
+      }
+
+      let workbook;
+      try {
+        workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+      } catch (err) {
+        showToast('Não foi possível abrir a planilha .xlsx selecionada.', 'warning');
+        return;
+      }
+
+      const lowerFileName = fileName.toLowerCase();
+      let totalMegaImported = 0;
+      let totalLotoImported = 0;
+
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        if (!rows || rows.length < 2) continue;
+
+        // Localiza a linha de cabeçalho oficial da Caixa ("Concurso" + colunas de dezenas/bolas)
+        let headerRowIdx = -1;
+        let concursoCol = -1;
+        let dataCol = -1;
+        let ballCols = [];
+
+        for (let r = 0; r < Math.min(rows.length, 25); r++) {
+          const row = rows[r].map((cell) => String(cell || '').trim().toLowerCase());
+          const cIdx = row.findIndex((h) => h === 'concurso' || h.startsWith('concurso'));
+          if (cIdx !== -1) {
+            const bCols = [];
+            row.forEach((h, idx) => {
+              if (
+                /^bola\s*\d+$/i.test(h) ||
+                /^\d+ª\s*dezena$/i.test(h) ||
+                /^dezena\s*\d+$/i.test(h)
+              ) {
+                bCols.push(idx);
+              }
+            });
+
+            if (bCols.length >= 6) {
+              headerRowIdx = r;
+              concursoCol = cIdx;
+              dataCol = row.findIndex((h) => h.includes('data'));
+              ballCols = bCols;
+              break;
+            }
+          }
+        }
+
+        if (headerRowIdx === -1) continue;
+
+        // Determina a loteria automaticamente pela quantidade de bolas (15 = Lotofácil, 6 = Mega-Sena) ou pelo nome
+        let detectedLottery = null;
+        if (ballCols.length >= 15 || lowerFileName.includes('lotofacil') || lowerFileName.includes('lotofácil') || sheetName.toLowerCase().includes('lotof')) {
+          detectedLottery = 'lotofacil';
+        } else if (ballCols.length === 6 || lowerFileName.includes('mega') || sheetName.toLowerCase().includes('mega')) {
+          detectedLottery = 'megasena';
+        }
+
+        if (!detectedLottery) continue;
+
+        const expectedBalls = detectedLottery === 'lotofacil' ? 15 : 6;
+        const maxAllowedNumber = LOTTERY_CONFIG[detectedLottery].maxNumber;
+        const parsedDraws = [];
+
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row || row.length === 0) continue;
+
+          const concursoNum = parseInt(String(row[concursoCol] || '').replace(/\D/g, ''), 10);
+          if (!concursoNum || concursoNum <= 0) continue;
+
+          const dezenas = [];
+          for (const colIdx of ballCols.slice(0, expectedBalls)) {
+            const val = parseInt(String(row[colIdx] || '').trim(), 10);
+            if (!isNaN(val) && val >= 1 && val <= maxAllowedNumber) {
+              dezenas.push(val);
+            }
+          }
+
+          if (dezenas.length === expectedBalls) {
+            let dateStr = 'Planilha Oficial Caixa';
+            if (dataCol !== -1 && row[dataCol] !== undefined && row[dataCol] !== '') {
+              const rawDate = row[dataCol];
+              if (typeof rawDate === 'number') {
+                // Converte data serial numérica do Excel (ex: 45321 -> DD/MM/AAAA)
+                const parsedDate = XLSX.SSF.parse_date_code(rawDate);
+                if (parsedDate) {
+                  dateStr = `${String(parsedDate.d).padStart(2, '0')}/${String(parsedDate.m).padStart(2, '0')}/${parsedDate.y}`;
+                }
+              } else {
+                dateStr = String(rawDate).trim();
+              }
+            }
+
+            parsedDraws.push({
+              numero: concursoNum,
+              dataApuracao: dateStr,
+              listaDezenas: dezenas.sort((a, b) => a - b),
+            });
+          }
+        }
+
+        if (parsedDraws.length > 0) {
+          await saveDrawsToIndexedDB(detectedLottery, parsedDraws);
+          appState.dbData[detectedLottery] = await loadAllDrawsFromIndexedDB(detectedLottery);
+          computeLotteryStatistics(detectedLottery);
+          if (detectedLottery === 'megasena') totalMegaImported += parsedDraws.length;
+          else totalLotoImported += parsedDraws.length;
+        }
+      }
+
+      if (totalMegaImported === 0 && totalLotoImported === 0) {
+        showToast('Nenhum concurso reconhecido na planilha. Certifique-se de usar o arquivo oficial exportado pela Caixa (ex: Mega-Sena.xlsx).', 'warning');
+        return;
+      }
+
+      appState.localFileHandle = null;
+      appState.localFileName = fileName;
+      appState.localFileLastSync = new Date().toLocaleString('pt-BR');
+
+      updateWelcomeDashboard();
+      updateLocalFileStatusUI();
+      if (appState.activeTab !== 'welcome') {
+        renderGeneratorScreen();
+      }
+
+      const parts = [];
+      if (totalMegaImported > 0) parts.push(`${totalMegaImported} concursos da Mega-Sena`);
+      if (totalLotoImported > 0) parts.push(`${totalLotoImported} concursos da Lotofácil`);
+      showToast(`Planilha oficial "${fileName}" importada! Carregados ${parts.join(' e ')}.`, 'success');
+    }
+
+    async function importDatabaseJsonContent(jsonText, fileName, fileHandle = null) {
+      let parsed;
+      try {
+        parsed = JSON.parse(jsonText);
+      } catch (e) {
+        showToast('Arquivo inválido: não foi possível interpretar o formato JSON.', 'warning');
+        return;
+      }
+
+      if (!parsed || (!Array.isArray(parsed.megasena) && !Array.isArray(parsed.lotofacil))) {
+        showToast('Estrutura inválida: o arquivo deve conter dados de "megasena" e/ou "lotofacil".', 'warning');
+        return;
+      }
+
+      let importedMega = 0;
+      let importedLoto = 0;
+
+      for (const lottery of ['megasena', 'lotofacil']) {
+        const incoming = Array.isArray(parsed[lottery]) ? parsed[lottery] : [];
+        if (incoming.length === 0) continue;
+
+        const validDraws = incoming
+          .filter((d) => d && typeof d.numero === 'number' && Array.isArray(d.listaDezenas))
+          .map((d) => ({
+            numero: Number(d.numero),
+            dataApuracao: d.dataApuracao || 'Arquivo Local',
+            listaDezenas: d.listaDezenas.map((n) => parseInt(n, 10)).sort((a, b) => a - b),
+          }));
+
+        if (validDraws.length > 0) {
+          // Mescla com concursos já existentes no IndexedDB sem perder nenhum sorteio
+          await saveDrawsToIndexedDB(lottery, validDraws);
+          appState.dbData[lottery] = await loadAllDrawsFromIndexedDB(lottery);
+          computeLotteryStatistics(lottery);
+          if (lottery === 'megasena') importedMega = validDraws.length;
+          else importedLoto = validDraws.length;
+        }
+      }
+
+      appState.localFileHandle = fileHandle;
+      appState.localFileName = fileName;
+      appState.localFileLastSync = new Date().toLocaleString('pt-BR');
+
+      updateWelcomeDashboard();
+      updateLocalFileStatusUI();
+      if (appState.activeTab !== 'welcome') {
+        renderGeneratorScreen();
+      }
+
+      showToast(
+        `Arquivo "${fileName}" carregado! Mesclados ${importedMega} concursos da Mega-Sena e ${importedLoto} da Lotofácil.`,
+        'success'
+      );
+    }
+
+    async function writeDatabaseToLinkedFileHandle() {
+      if (!appState.localFileHandle) return false;
+      try {
+        const writable = await appState.localFileHandle.createWritable();
+        const payload = JSON.stringify(buildDatabaseExportPayload(), null, 2);
+        await writable.write(payload);
+        await writable.close();
+        appState.localFileLastSync = new Date().toLocaleString('pt-BR');
+        updateLocalFileStatusUI();
+        return true;
+      } catch (err) {
+        console.warn('Não foi possível gravar diretamente no handle vinculado:', err);
+        return false;
+      }
+    }
+
+    async function saveLocalDatabaseFile() {
+      const payloadStr = JSON.stringify(buildDatabaseExportPayload(), null, 2);
+      const defaultFileName = appState.localFileName || `LotoPro_Caixa_Base_${new Date().toISOString().slice(0, 10)}.json`;
+
+      // Se já houver um arquivo vinculado com permissão de escrita, atualiza direto
+      if (appState.localFileHandle) {
+        const savedDirect = await writeDatabaseToLinkedFileHandle();
+        if (savedDirect) {
+          showToast(`Arquivo local "${appState.localFileName}" atualizado diretamente no dispositivo!`, 'success');
+          return;
+        }
+      }
+
+      // Em navegadores desktop com showSaveFilePicker, permite escolher onde salvar no computador
+      if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: defaultFileName,
+            types: [
+              {
+                description: 'Base de Dados LotoPro Caixa (.json)',
+                accept: { 'application/json': ['.json'] },
+              },
+            ],
+          });
+          appState.localFileHandle = handle;
+          appState.localFileName = handle.name || defaultFileName;
+          const ok = await writeDatabaseToLinkedFileHandle();
+          if (ok) {
+            showToast(`Base salva em "${appState.localFileName}"! Próximas atualizações salvarão automaticamente nele.`, 'success');
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      // Download direto universal (funciona em qualquer telefone Android/iOS ou computador)
+      const blob = new Blob([payloadStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = defaultFileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      appState.localFileName = defaultFileName;
+      appState.localFileLastSync = new Date().toLocaleString('pt-BR');
+      updateLocalFileStatusUI();
+      showToast(`Arquivo "${defaultFileName}" salvo na pasta de Downloads do seu aparelho!`, 'success');
+    }
+
+    /**
+     * Gera um conjunto inicial de concursos offline caso o usuário abra o app
+     * pela primeira vez sem conexão, garantindo funcionamento imediato.
+     */
+    function buildOfflineBootstrapDataset(lottery) {
+      const cfg = LOTTERY_CONFIG[lottery];
+      const pickCount = lottery === 'megasena' ? 6 : 15;
+      const draws = [];
+
+      for (let c = 1; c <= 60; c++) {
+        const chosen = new Set();
+        while (chosen.size < pickCount) {
+          const num = Math.floor(Math.random() * cfg.maxNumber) + 1;
+          chosen.add(num);
+        }
+        draws.push({
+          numero: c,
+          dataApuracao: 'Base Offline Inicial',
+          listaDezenas: Array.from(chosen).sort((a, b) => a - b),
+          isBootstrap: true,
+        });
+      }
+      return draws;
+    }
+
+    /***************************************************************************
+     * 4. MOTOR ESTATÍSTICO (NMS, QUENTES, MENOS SORTEADOS, MEIO A MEIO)
+     ***************************************************************************/
+    function computeLotteryStatistics(lottery) {
+      const cfg = LOTTERY_CONFIG[lottery];
+      const draws = appState.dbData[lottery] || [];
+      const totalDraws = draws.length;
+
+      // Inicializar contadores de 1 até maxNumber
+      const totalFreq = {};
+      const hotFreq = {};
+      for (let n = 1; n <= cfg.maxNumber; n++) {
+        totalFreq[n] = 0;
+        hotFreq[n] = 0;
+      }
+
+      // Frequência histórica completa (NMS e Menos Sorteados)
+      for (const draw of draws) {
+        for (const num of draw.listaDezenas) {
+          if (totalFreq[num] !== undefined) totalFreq[num]++;
+        }
+      }
+
+      // Frequência recente (Números Quentes - últimos 30 concursos)
+      const recentDraws = draws.slice(-cfg.hotWindow);
+      for (const draw of recentDraws) {
+        for (const num of draw.listaDezenas) {
+          if (hotFreq[num] !== undefined) hotFreq[num]++;
+        }
+      }
+
+      const allNumbers = Array.from({ length: cfg.maxNumber }, (_, i) => i + 1);
+
+      // NMS: Ordenado da maior frequência histórica para a menor
+      const rankedNMS = [...allNumbers].sort((a, b) => totalFreq[b] - totalFreq[a] || a - b);
+
+      // Menos Sorteados: Ordenado da menor frequência histórica para a maior
+      const rankedCold = [...allNumbers].sort((a, b) => totalFreq[a] - totalFreq[b] || a - b);
+
+      // Quentes: Ordenado da maior frequência nos últimos 30 sorteios
+      const rankedHot = [...allNumbers].sort((a, b) => hotFreq[b] - hotFreq[a] || totalFreq[b] - totalFreq[a]);
+
+      const poolSize = cfg.topPoolSize;
+      const topNMS = rankedNMS.slice(0, poolSize);
+      const topHot = rankedHot.slice(0, poolSize);
+      const topCold = rankedCold.slice(0, poolSize);
+
+      // Comparação entre Quentes e NMS (Meio a Meio)
+      const intersectionHotNMS = topHot.filter((n) => topNMS.includes(n));
+
+      // Pool de dezenas que saíram nos concursos anteriores mais recentes (do último para trás)
+      // Garante um conjunto exclusivo de dezenas já sorteadas com tamanho suficiente para montar o jogo
+      const minNeededForPick = Math.max(cfg.maxPick + 3, lottery === 'megasena' ? 18 : 19);
+      const recentDrawnSet = new Set();
+      let contestsUsedForPool = 0;
+      for (let i = draws.length - 1; i >= 0; i--) {
+        contestsUsedForPool++;
+        for (const num of draws[i].listaDezenas) {
+          recentDrawnSet.add(num);
+        }
+        if (recentDrawnSet.size >= minNeededForPick) {
+          break;
+        }
+      }
+      const recentDrawnPool = Array.from(recentDrawnSet).sort((a, b) => a - b);
+
+      appState.statsCache[lottery] = {
+        totalDraws,
+        recentWindowCount: recentDraws.length,
+        totalFreq,
+        hotFreq,
+        rankedNMS,
+        rankedCold,
+        rankedHot,
+        topNMS,
+        topHot,
+        topCold,
+        intersectionHotNMS,
+        recentDrawnPool,
+        contestsUsedForPool,
+      };
+
+      return appState.statsCache[lottery];
+    }
+
+    function getActiveModePool(lottery, mode) {
+      const stats = appState.statsCache[lottery] || computeLotteryStatistics(lottery);
+      if (mode === 'nms') {
+        return {
+          primary: stats.topNMS,
+          secondary: [],
+          highlightedSet: new Set(stats.topNMS),
+          explanation: `NMS (Números Mais Sorteados): Exibe as ${stats.topNMS.length} dezenas com maior quantidade de sorteios acumulados em toda a história oficial da Caixa (${stats.totalDraws} concursos analisados).`,
+        };
+      }
+      if (mode === 'hot') {
+        return {
+          primary: stats.topHot,
+          secondary: [],
+          highlightedSet: new Set(stats.topHot),
+          explanation: `Números Quentes: Exibe as ${stats.topHot.length} dezenas que mais saíram nos últimos ${stats.recentWindowCount} concursos oficiais da Caixa.`,
+        };
+      }
+      if (mode === 'cold') {
+        return {
+          primary: stats.topCold,
+          secondary: [],
+          highlightedSet: new Set(stats.topCold),
+          explanation: `Números Menos Sorteados: Exibe as ${stats.topCold.length} dezenas com menor frequência acumulada desde o 1º concurso da Caixa.`,
+        };
+      }
+      if (mode === 'half_hot_nms') {
+        const combined = new Set([...stats.topHot, ...stats.topNMS]);
+        return {
+          primary: stats.topHot,
+          secondary: stats.topNMS,
+          highlightedSet: combined,
+          explanation: `Meio a Meio (Quentes + NMS): Compara os Números Quentes (${stats.topHot.length} dezenas) com os Números Mais Sorteados da história (${stats.topNMS.length} dezenas). ${stats.intersectionHotNMS.length} dezenas aparecem em ambos os rankings simultaneamente! Cada jogo recebe 50% de cada grupo.`,
+        };
+      }
+      if (mode === 'recent_drawn') {
+        return {
+          primary: stats.recentDrawnPool,
+          secondary: [],
+          highlightedSet: new Set(stats.recentDrawnPool),
+          explanation: `Repetidas de Sorteios Anteriores: Utiliza exclusivamente as ${stats.recentDrawnPool.length} dezenas que saíram nos últimos ${stats.contestsUsedForPool} concurso(s) oficial(is) da Caixa para formar todas as combinações.`,
+        };
+      }
+      // half_hot_cold
+      const combined = new Set([...stats.topHot, ...stats.topCold]);
+      return {
+        primary: stats.topHot,
+        secondary: stats.topCold,
+        highlightedSet: combined,
+        explanation: `Meio a Meio (Quentes + Menos Sorteados): Combina metade das dezenas do grupo Quentes (alta recente) e metade do grupo Menos Sorteados (baixa frequência histórica) para criar apostas equilibradas.`,
+      };
+    }
+
+    function pickRandomSubset(sourceArray, count, excludeSet = new Set()) {
+      const candidates = sourceArray.filter((n) => !excludeSet.has(n));
+      const pool = [...candidates];
+      // Embaralhamento Fisher-Yates
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      return pool.slice(0, count);
+    }
+
+    function buildSingleStatisticalGame(lottery, mode, pickCount, requireParityBalance) {
+      const cfg = LOTTERY_CONFIG[lottery];
+      const stats = appState.statsCache[lottery] || computeLotteryStatistics(lottery);
+      const allNumbers = Array.from({ length: cfg.maxNumber }, (_, i) => i + 1);
+
+      let bestGame = null;
+
+      // Tenta até 25 vezes satisfazer o equilíbrio Pares/Ímpares se ativado
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const chosen = new Set();
+
+        if (mode === 'nms') {
+          const fromTop = Math.max(1, Math.ceil(pickCount * 0.75));
+          pickRandomSubset(stats.topNMS, fromTop, chosen).forEach((n) => chosen.add(n));
+          pickRandomSubset(stats.rankedNMS, pickCount - chosen.size, chosen).forEach((n) => chosen.add(n));
+        } else if (mode === 'hot') {
+          const fromTop = Math.max(1, Math.ceil(pickCount * 0.75));
+          pickRandomSubset(stats.topHot, fromTop, chosen).forEach((n) => chosen.add(n));
+          pickRandomSubset(stats.rankedHot, pickCount - chosen.size, chosen).forEach((n) => chosen.add(n));
+        } else if (mode === 'cold') {
+          const fromTop = Math.max(1, Math.ceil(pickCount * 0.75));
+          pickRandomSubset(stats.topCold, fromTop, chosen).forEach((n) => chosen.add(n));
+          pickRandomSubset(stats.rankedCold, pickCount - chosen.size, chosen).forEach((n) => chosen.add(n));
+        } else if (mode === 'half_hot_nms') {
+          const halfA = Math.ceil(pickCount / 2);
+          const halfB = pickCount - halfA;
+          pickRandomSubset(stats.topHot, halfA, chosen).forEach((n) => chosen.add(n));
+          pickRandomSubset(stats.topNMS, halfB, chosen).forEach((n) => chosen.add(n));
+          if (chosen.size < pickCount) {
+            pickRandomSubset(allNumbers, pickCount - chosen.size, chosen).forEach((n) => chosen.add(n));
+          }
+        } else if (mode === 'half_hot_cold') {
+          const halfA = Math.ceil(pickCount / 2);
+          const halfB = pickCount - halfA;
+          pickRandomSubset(stats.topHot, halfA, chosen).forEach((n) => chosen.add(n));
+          pickRandomSubset(stats.topCold, halfB, chosen).forEach((n) => chosen.add(n));
+          if (chosen.size < pickCount) {
+            pickRandomSubset(allNumbers, pickCount - chosen.size, chosen).forEach((n) => chosen.add(n));
+          }
+        } else if (mode === 'recent_drawn') {
+          // Seleciona exclusivamente entre as dezenas que saíram nos últimos concursos anteriores
+          pickRandomSubset(stats.recentDrawnPool, pickCount, chosen).forEach((n) => chosen.add(n));
+          if (chosen.size < pickCount) {
+            pickRandomSubset(stats.rankedHot, pickCount - chosen.size, chosen).forEach((n) => chosen.add(n));
+          }
+        }
+
+        const sorted = Array.from(chosen).sort((a, b) => a - b);
+        bestGame = sorted;
+
+        if (!requireParityBalance) break;
+
+        const evens = sorted.filter((n) => n % 2 === 0).length;
+        const ratio = evens / pickCount;
+        if (ratio >= 0.3 && ratio <= 0.7) {
+          break;
+        }
+      }
+
+      return bestGame;
+    }
+
+    /***************************************************************************
+     * 5. NAVEGAÇÃO ENTRE ABAS E RENDERIZAÇÃO DA INTERFACE
+     ***************************************************************************/
+    function switchTab(tabName) {
+      appState.activeTab = tabName;
+
+      // Atualizar estilo das abas
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.classList.remove('bg-slate-900', 'bg-mega-700', 'bg-loto-700', 'text-white', 'shadow-xs');
+        btn.classList.add('text-slate-600');
+      });
+
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-600');
+        activeBtn.classList.add('text-white', 'shadow-xs');
+        if (tabName === 'megasena') activeBtn.classList.add('bg-mega-700');
+        else if (tabName === 'lotofacil') activeBtn.classList.add('bg-loto-700');
+        else activeBtn.classList.add('bg-slate-900');
+      }
+
+      // Alternar seções
+      document.getElementById('view-welcome').classList.add('hidden');
+      document.getElementById('view-generator').classList.add('hidden');
+      document.getElementById('view-saved').classList.add('hidden');
+
+      if (tabName === 'welcome') {
+        document.getElementById('view-welcome').classList.remove('hidden');
+        updateWelcomeDashboard();
+      } else if (tabName === 'megasena' || tabName === 'lotofacil') {
+        appState.activeLottery = tabName;
+        appState.manualSelected.clear();
+        document.getElementById('view-generator').classList.remove('hidden');
+        renderGeneratorScreen();
+      } else if (tabName === 'saved') {
+        document.getElementById('view-saved').classList.remove('hidden');
+        renderSavedGames();
+      }
+    }
+
+    function formatTwoDigits(num) {
+      return String(num).padStart(2, '0');
+    }
+
+    function updateWelcomeDashboard() {
+      for (const lottery of ['megasena', 'lotofacil']) {
+        const draws = appState.dbData[lottery] || [];
+        const latest = draws[draws.length - 1];
+        const prefix = lottery === 'megasena' ? 'mega' : 'loto';
+        const ballClass = lottery === 'megasena' ? 'ball-mega' : 'ball-loto';
+
+        document.getElementById(`welcome-${prefix}-total`).textContent = draws.length.toLocaleString('pt-BR');
+        document.getElementById(`welcome-${prefix}-latest`).textContent = latest ? `#${latest.numero}` : '#—';
+        document.getElementById(`welcome-${prefix}-date`).textContent = latest ? latest.dataApuracao : '—';
+
+        const ballsContainer = document.getElementById(`welcome-${prefix}-balls`);
+        ballsContainer.innerHTML = '';
+        if (latest && latest.listaDezenas) {
+          latest.listaDezenas.forEach((num) => {
+            const span = document.createElement('span');
+            span.className = `${ballClass} text-white font-bold text-xs w-7 h-7 rounded-full inline-flex items-center justify-center`;
+            span.textContent = formatTwoDigits(num);
+            ballsContainer.appendChild(span);
+          });
+        }
+      }
+
+      const totalStored = (appState.dbData.megasena?.length || 0) + (appState.dbData.lotofacil?.length || 0);
+      document.getElementById('mobile-db-count').textContent = `${totalStored} concursos offline`;
+      updateLocalFileStatusUI();
+    }
+
+    function renderGeneratorScreen() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const stats = appState.statsCache[lottery] || computeLotteryStatistics(lottery);
+
+      // Banner superior
+      const banner = document.getElementById('gen-banner');
+      banner.className = `rounded-3xl p-6 text-white shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-4 ${cfg.themeBg}`;
+      document.getElementById('gen-title').textContent = cfg.name;
+      document.getElementById('gen-subtitle').textContent = cfg.subtitle;
+      document.getElementById('gen-db-pill').textContent = `${stats.totalDraws} concursos Caixa na base`;
+
+      const iconBox = document.getElementById('gen-icon-box');
+      if (lottery === 'megasena') {
+        iconBox.innerHTML = `<svg class="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2a4.5 4.5 0 00-3.36 7.5A4.5 4.5 0 004.5 16.5c1.73 0 3.23-.98 3.98-2.42L11 16.6V21h2v-4.4l2.52-2.52A4.49 4.49 0 0019.5 16.5a4.5 4.5 0 00-4.14-7A4.5 4.5 0 0012 2z" /></svg>`;
+      } else {
+        iconBox.innerHTML = `<svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path stroke-linecap="round" stroke-linejoin="round" d="M17.5 14v7M14 17.5h7" /></svg>`;
+      }
+
+      // Select de quantidade de dezenas
+      const selectDezenas = document.getElementById('input-dezenas-count');
+      const currentVal = parseInt(selectDezenas.value, 10);
+      selectDezenas.innerHTML = '';
+      for (let d = cfg.minPick; d <= cfg.maxPick; d++) {
+        const opt = document.createElement('option');
+        opt.value = d;
+        opt.textContent = `${d} dezenas`;
+        if ((currentVal >= cfg.minPick && currentVal <= cfg.maxPick && d === currentVal) ||
+            (!(currentVal >= cfg.minPick && currentVal <= cfg.maxPick) && d === cfg.defaultPick)) {
+          opt.selected = true;
+        }
+        selectDezenas.appendChild(opt);
+      }
+
+      // Botões principais com cor da loteria
+      const btnAuto = document.getElementById('btn-generate-auto');
+      btnAuto.className = `w-full py-3.5 px-5 rounded-2xl text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2 ${cfg.btnBg}`;
+
+      const btnManualAdd = document.getElementById('btn-add-manual-game');
+      btnManualAdd.className = `px-5 py-2.5 rounded-xl text-xs font-extrabold text-white shadow-sm transition ${cfg.btnBg}`;
+
+      // Destacar card do modo estatístico selecionado
+      document.querySelectorAll('.stat-mode-card').forEach((card) => {
+        const isSelected = card.dataset.mode === appState.statMode;
+        card.classList.toggle('border-slate-900', isSelected);
+        card.classList.toggle('bg-slate-50', isSelected);
+        card.classList.toggle('border-slate-200', !isSelected);
+      });
+
+      updateStatisticalPreviewBox();
+      renderManualBoard();
+      renderGeneratedGamesList();
+      renderFrequencyRankingGrid();
+    }
+
+    function setCreationType(type) {
+      appState.creationType = type;
+      const btnAuto = document.getElementById('mode-type-auto');
+      const btnManual = document.getElementById('mode-type-manual');
+      const manualCard = document.getElementById('manual-board-card');
+      const autoBox = document.getElementById('auto-action-box');
+
+      if (type === 'auto') {
+        btnAuto.className = 'px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-xs transition';
+        btnManual.className = 'px-4 py-2 rounded-xl text-sm font-bold text-white/90 hover:text-white transition';
+        manualCard.classList.add('hidden');
+        autoBox.classList.remove('hidden');
+      } else {
+        btnManual.className = 'px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-xs transition';
+        btnAuto.className = 'px-4 py-2 rounded-xl text-sm font-bold text-white/90 hover:text-white transition';
+        manualCard.classList.remove('hidden');
+        autoBox.classList.add('hidden');
+        renderManualBoard();
+      }
+    }
+
+    function onStatModeChange(mode) {
+      appState.statMode = mode;
+      renderGeneratorScreen();
+    }
+
+    function onDezenasCountChange() {
+      const target = parseInt(document.getElementById('input-dezenas-count').value, 10);
+      if (appState.manualSelected.size > target) {
+        const trimmed = Array.from(appState.manualSelected).slice(0, target);
+        appState.manualSelected = new Set(trimmed);
+      }
+      renderManualBoard();
+    }
+
+    function updateStatisticalPreviewBox() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const stats = appState.statsCache[lottery] || computeLotteryStatistics(lottery);
+      const poolInfo = getActiveModePool(lottery, appState.statMode);
+
+      document.getElementById('pool-badge').textContent = MODE_LABELS[appState.statMode];
+      document.getElementById('pool-explanation').textContent = poolInfo.explanation;
+
+      const container = document.getElementById('pool-preview-balls');
+      container.innerHTML = '';
+
+      const renderMiniPool = (nums, badgeStyle, tag) => {
+        nums.forEach((n) => {
+          const el = document.createElement('span');
+          el.className = `px-2 py-1 rounded-lg text-xs font-bold border ${badgeStyle}`;
+          const count = appState.statMode === 'hot' ? stats.hotFreq[n] : stats.totalFreq[n];
+          el.title = `Dezena ${formatTwoDigits(n)} — ${count} sorteios`;
+          el.textContent = `${formatTwoDigits(n)} (${count}x)`;
+          container.appendChild(el);
+        });
+      };
+
+      if (appState.statMode === 'half_hot_nms' || appState.statMode === 'half_hot_cold') {
+        renderMiniPool(poolInfo.primary.slice(0, 8), 'bg-rose-50 text-rose-800 border-rose-200');
+        const sep = document.createElement('span');
+        sep.className = 'px-1.5 py-1 text-xs font-extrabold text-slate-400';
+        sep.textContent = '+';
+        container.appendChild(sep);
+        const secStyle = appState.statMode === 'half_hot_nms'
+          ? 'bg-amber-50 text-amber-800 border-amber-200'
+          : 'bg-sky-50 text-sky-800 border-sky-200';
+        renderMiniPool(poolInfo.secondary.slice(0, 8), secStyle);
+      } else {
+        const style = lottery === 'megasena'
+          ? 'bg-mega-50 text-mega-800 border-mega-200'
+          : 'bg-loto-50 text-loto-800 border-loto-200';
+        renderMiniPool(poolInfo.primary, style);
+      }
+    }
+
+    function renderManualBoard() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const targetCount = parseInt(document.getElementById('input-dezenas-count').value, 10) || cfg.defaultPick;
+      const poolInfo = getActiveModePool(lottery, appState.statMode);
+
+      document.getElementById('manual-hint-mode-name').textContent = MODE_LABELS[appState.statMode];
+      document.getElementById('manual-target-count').textContent = targetCount;
+      document.getElementById('manual-selected-counter').textContent = `${appState.manualSelected.size} / ${targetCount}`;
+
+      const grid = document.getElementById('manual-number-grid');
+      grid.innerHTML = '';
+
+      for (let n = 1; n <= cfg.maxNumber; n++) {
+        const isSelected = appState.manualSelected.has(n);
+        const isHighlighted = poolInfo.highlightedSet.has(n);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = formatTwoDigits(n);
+        btn.onclick = () => toggleManualNumber(n, targetCount);
+
+        if (isSelected) {
+          btn.className = `h-10 rounded-xl font-extrabold text-sm text-white shadow-sm transition transform scale-105 ${cfg.ballClass}`;
+        } else if (isHighlighted) {
+          btn.className = 'h-10 rounded-xl font-bold text-sm bg-amber-50 text-amber-900 border-2 border-amber-400 hover:bg-amber-100 transition';
+        } else {
+          btn.className = 'h-10 rounded-xl font-semibold text-sm bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition';
+        }
+
+        grid.appendChild(btn);
+      }
+    }
+
+    function toggleManualNumber(num, targetCount) {
+      if (appState.manualSelected.has(num)) {
+        appState.manualSelected.delete(num);
+      } else {
+        if (appState.manualSelected.size >= targetCount) {
+          showToast(`Você já selecionou ${targetCount} dezenas para este jogo.`, 'warning');
+          return;
+        }
+        appState.manualSelected.add(num);
+      }
+      renderManualBoard();
+    }
+
+    function clearManualSelection() {
+      appState.manualSelected.clear();
+      renderManualBoard();
+    }
+
+    function autoCompleteRemainingManual() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const targetCount = parseInt(document.getElementById('input-dezenas-count').value, 10) || cfg.defaultPick;
+      const missing = targetCount - appState.manualSelected.size;
+
+      if (missing <= 0) {
+        showToast('O volante já possui todas as dezenas selecionadas.', 'info');
+        return;
+      }
+
+      const poolInfo = getActiveModePool(lottery, appState.statMode);
+      const candidates = Array.from(poolInfo.highlightedSet);
+      pickRandomSubset(candidates, missing, appState.manualSelected).forEach((n) => appState.manualSelected.add(n));
+
+      if (appState.manualSelected.size < targetCount) {
+        const allNums = Array.from({ length: cfg.maxNumber }, (_, i) => i + 1);
+        pickRandomSubset(allNums, targetCount - appState.manualSelected.size, appState.manualSelected).forEach((n) =>
+          appState.manualSelected.add(n)
+        );
+      }
+
+      renderManualBoard();
+    }
+
+    function addManualGameToBatch() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const targetCount = parseInt(document.getElementById('input-dezenas-count').value, 10) || cfg.defaultPick;
+      const qtyToCreate = Math.min(100, Math.max(1, parseInt(document.getElementById('input-games-qty').value, 10) || 1));
+
+      if (appState.manualSelected.size !== targetCount) {
+        showToast(`Selecione exatamente ${targetCount} dezenas no volante (faltam ${targetCount - appState.manualSelected.size}).`, 'warning');
+        return;
+      }
+
+      const sortedNumbers = Array.from(appState.manualSelected).sort((a, b) => a - b);
+
+      // Permite adicionar 1 ou replicar conforme quantidade informada pelo usuário
+      for (let i = 0; i < qtyToCreate; i++) {
+        appState.generatedGames[lottery].push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          lottery,
+          lotteryName: cfg.name,
+          numbers: [...sortedNumbers],
+          mode: appState.statMode,
+          modeLabel: `${MODE_LABELS[appState.statMode]} (Manual)`,
+          createdAt: new Date().toLocaleString('pt-BR'),
+        });
+      }
+
+      appState.manualSelected.clear();
+      renderManualBoard();
+      renderGeneratedGamesList();
+      showToast(`${qtyToCreate} jogo(s) manual(is) adicionado(s) com sucesso!`, 'success');
+    }
+
+    function generateAutomaticGames() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const pickCount = parseInt(document.getElementById('input-dezenas-count').value, 10) || cfg.defaultPick;
+      const qty = Math.min(100, Math.max(1, parseInt(document.getElementById('input-games-qty').value, 10) || 1));
+      const requireParity = document.getElementById('filter-balanced-parity').checked;
+
+      const generatedSignatures = new Set(
+        appState.generatedGames[lottery].map((g) => g.numbers.join('-'))
+      );
+
+      let created = 0;
+      let guard = 0;
+
+      while (created < qty && guard < qty * 30) {
+        guard++;
+        const nums = buildSingleStatisticalGame(lottery, appState.statMode, pickCount, requireParity);
+        const sig = nums.join('-');
+        if (!generatedSignatures.has(sig)) {
+          generatedSignatures.add(sig);
+          appState.generatedGames[lottery].push({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            lottery,
+            lotteryName: cfg.name,
+            numbers: nums,
+            mode: appState.statMode,
+            modeLabel: MODE_LABELS[appState.statMode],
+            createdAt: new Date().toLocaleString('pt-BR'),
+          });
+          created++;
+        }
+      }
+
+      renderGeneratedGamesList();
+      showToast(`${created} jogo(s) da ${cfg.name} gerado(s) com sucesso!`, 'success');
+    }
+
+    function renderGeneratedGamesList() {
+      const lottery = appState.activeLottery;
+      const cfg = LOTTERY_CONFIG[lottery];
+      const list = appState.generatedGames[lottery] || [];
+      const container = document.getElementById('generated-games-list');
+      document.getElementById('generated-count-label').textContent = list.length;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
+            <p class="text-sm font-bold text-slate-700">Nenhum jogo gerado ainda nesta sessão</p>
+            <p class="text-xs text-slate-500 mt-1">Escolha a quantidade de jogos e clique em <strong>Gerar Jogos Automaticamente</strong> ou use o <strong>Volante Manual</strong>.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Conferência automática contra o último concurso oficial da base
+      const latestDraw = appState.dbData[lottery]?.[appState.dbData[lottery].length - 1];
+
+      container.innerHTML = '';
+      list.forEach((game, idx) => {
+        const evens = game.numbers.filter((n) => n % 2 === 0).length;
+        const odds = game.numbers.length - evens;
+        const sum = game.numbers.reduce((acc, v) => acc + v, 0);
+
+        let hits = 0;
+        const latestSet = new Set(latestDraw ? latestDraw.listaDezenas : []);
+        game.numbers.forEach((n) => {
+          if (latestSet.has(n)) hits++;
+        });
+
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white transition space-y-2.5';
+
+        const ballsHtml = game.numbers
+          .map((n) => {
+            const isHit = latestSet.has(n);
+            const ring = isHit ? 'ring-2 ring-amber-400' : '';
+            return `<span class="${cfg.ballClass} ${ring} text-white font-bold text-xs w-8 h-8 rounded-full inline-flex items-center justify-center">${formatTwoDigits(n)}</span>`;
+          })
+          .join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">Jogo #${idx + 1}</span>
+              <span class="text-xs font-semibold text-slate-600">${game.modeLabel}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              ${latestDraw ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800" title="Acertos simulados no último concurso #${latestDraw.numero}">${hits} acerto(s) no Conc. #${latestDraw.numero}</span>` : ''}
+              <button onclick="saveSingleGame('${game.id}')" class="text-xs font-bold text-amber-600 hover:text-amber-700 px-2 py-1 rounded-lg hover:bg-amber-50 transition">Salvar</button>
+              <button onclick="removeGeneratedGame('${game.id}')" class="text-xs font-bold text-rose-500 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50 transition">Excluir</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">${ballsHtml}</div>
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 pt-1">
+            <span><strong>${game.numbers.length}</strong> dezenas</span>
+            <span>•</span>
+            <span>Pares: <strong>${evens}</strong> | Ímpares: <strong>${odds}</strong></span>
+            <span>•</span>
+            <span>Soma: <strong>${sum}</strong></span>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function removeGeneratedGame(gameId) {
+      const lottery = appState.activeLottery;
+      appState.generatedGames[lottery] = appState.generatedGames[lottery].filter((g) => g.id !== gameId);
+      renderGeneratedGamesList();
+    }
+
+    function clearCurrentGeneratedGames() {
+      const lottery = appState.activeLottery;
+      appState.generatedGames[lottery] = [];
+      renderGeneratedGamesList();
+    }
+
+    function renderFrequencyRankingGrid() {
+      const lottery = appState.activeLottery;
+      const stats = appState.statsCache[lottery] || computeLotteryStatistics(lottery);
+      const grid = document.getElementById('frequency-ranking-grid');
+      grid.innerHTML = '';
+
+      stats.rankedNMS.forEach((num, index) => {
+        const total = stats.totalFreq[num];
+        const recent = stats.hotFreq[num];
+        const item = document.createElement('div');
+        item.className = 'p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between text-xs';
+        item.innerHTML = `
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-bold text-slate-400">${index + 1}º</span>
+            <span class="font-extrabold text-slate-900">${formatTwoDigits(num)}</span>
+          </div>
+          <div class="text-right">
+            <span class="font-bold text-slate-700 block leading-none">${total}x</span>
+            <span class="text-[10px] text-rose-600 font-semibold">🔥${recent}</span>
+          </div>
+        `;
+        grid.appendChild(item);
+      });
+    }
+
+    /***************************************************************************
+     * 6. PERSISTÊNCIA DE JOGOS SALVOS & CONFERIDOR OFICIAL
+     ***************************************************************************/
+    const SAVED_STORAGE_KEY = 'lotopro_caixa_saved_games_v1';
+
+    function loadSavedGamesFromStorage() {
+      try {
+        const raw = localStorage.getItem(SAVED_STORAGE_KEY);
+        appState.savedGames = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        appState.savedGames = [];
+      }
+      updateSavedBadge();
+    }
+
+    function persistSavedGamesToStorage() {
+      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(appState.savedGames));
+      updateSavedBadge();
+    }
+
+    function updateSavedBadge() {
+      document.getElementById('saved-badge-count').textContent = appState.savedGames.length;
+    }
+
+    function saveSingleGame(gameId) {
+      const lottery = appState.activeLottery;
+      const game = appState.generatedGames[lottery].find((g) => g.id === gameId);
+      if (!game) return;
+
+      if (appState.savedGames.some((s) => s.id === game.id)) {
+        showToast('Este jogo já está salvo no aplicativo.', 'info');
+        return;
+      }
+
+      appState.savedGames.unshift({ ...game, savedAt: new Date().toLocaleString('pt-BR') });
+      persistSavedGamesToStorage();
+      showToast('Jogo salvo na aba "Jogos Salvos"!', 'success');
+    }
+
+    function saveAllCurrentGames() {
+      const lottery = appState.activeLottery;
+      const list = appState.generatedGames[lottery] || [];
+      if (list.length === 0) {
+        showToast('Gere pelo menos um jogo antes de salvar.', 'warning');
+        return;
+      }
+
+      let added = 0;
+      const existingIds = new Set(appState.savedGames.map((s) => s.id));
+      for (const game of list) {
+        if (!existingIds.has(game.id)) {
+          appState.savedGames.unshift({ ...game, savedAt: new Date().toLocaleString('pt-BR') });
+          added++;
+        }
+      }
+      persistSavedGamesToStorage();
+      showToast(`${added} jogo(s) salvo(s) no aplicativo com sucesso!`, 'success');
+    }
+
+    function deleteSavedGame(gameId) {
+      appState.savedGames = appState.savedGames.filter((g) => g.id !== gameId);
+      persistSavedGamesToStorage();
+      renderSavedGames();
+      showToast('Jogo removido dos salvos.', 'info');
+    }
+
+    function confirmDeleteAllSaved() {
+      if (appState.savedGames.length === 0) return;
+      openConfirmModal(
+        'Limpar Todos os Jogos Salvos',
+        'Deseja excluir permanentemente todos os jogos salvos no aplicativo?',
+        () => {
+          appState.savedGames = [];
+          persistSavedGamesToStorage();
+          renderSavedGames();
+          showToast('Todos os jogos salvos foram removidos.', 'info');
+        }
+      );
+    }
+
+    function getPrizeTierLabel(lottery, hits) {
+      if (lottery === 'megasena') {
+        if (hits === 6) return { label: '🏆 SENA (6 acertos)!', cls: 'bg-emerald-600 text-white' };
+        if (hits === 5) return { label: '🎉 QUINA (5 acertos)!', cls: 'bg-emerald-100 text-emerald-800' };
+        if (hits === 4) return { label: '✨ QUADRA (4 acertos)!', cls: 'bg-amber-100 text-amber-800' };
+        return { label: `${hits} acerto(s)`, cls: 'bg-slate-100 text-slate-700' };
+      } else {
+        if (hits === 15) return { label: '🏆 15 PONTOS (Prêmio Máximo)!', cls: 'bg-fuchsia-700 text-white' };
+        if (hits === 14) return { label: '🎉 14 PONTOS!', cls: 'bg-fuchsia-100 text-fuchsia-800' };
+        if (hits >= 11) return { label: `✨ ${hits} PONTOS (Premiado)!`, cls: 'bg-amber-100 text-amber-800' };
+        return { label: `${hits} ponto(s)`, cls: 'bg-slate-100 text-slate-700' };
+      }
+    }
+
+    function renderSavedGames() {
+      const filter = document.getElementById('saved-filter-lottery').value;
+      const container = document.getElementById('saved-games-container');
+
+      const filtered = appState.savedGames.filter((g) => filter === 'all' || g.lottery === filter);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full text-center py-12 px-4 bg-white rounded-3xl border border-dashed border-slate-300">
+            <p class="text-base font-bold text-slate-800">Nenhum jogo salvo encontrado</p>
+            <p class="text-xs text-slate-500 mt-1">Vá até a aba <strong>Mega-Sena</strong> ou <strong>Lotofácil</strong>, gere suas apostas e clique em <strong>Salvar no App</strong>.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = '';
+      filtered.forEach((game) => {
+        const cfg = LOTTERY_CONFIG[game.lottery];
+        const latestDraw = appState.dbData[game.lottery]?.[appState.dbData[game.lottery].length - 1];
+        const latestSet = new Set(latestDraw ? latestDraw.listaDezenas : []);
+
+        let hits = 0;
+        game.numbers.forEach((n) => {
+          if (latestSet.has(n)) hits++;
+        });
+
+        const prizeInfo = getPrizeTierLabel(game.lottery, hits);
+
+        const ballsHtml = game.numbers
+          .map((n) => {
+            const isHit = latestSet.has(n);
+            const style = isHit
+              ? `${cfg.ballClass} ring-2 ring-amber-400 text-white`
+              : 'bg-slate-200 text-slate-700';
+            return `<span class="${style} font-bold text-xs w-8 h-8 rounded-full inline-flex items-center justify-center">${formatTwoDigits(n)}</span>`;
+          })
+          .join('');
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold text-white ${game.lottery === 'megasena' ? 'bg-mega-600' : 'bg-loto-600'}">${cfg.name}</span>
+              <span class="text-xs font-semibold text-slate-500">${game.modeLabel}</span>
+            </div>
+            <button onclick="deleteSavedGame('${game.id}')" class="text-xs font-bold text-rose-600 hover:underline">Excluir</button>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">${ballsHtml}</div>
+
+          <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-slate-500">Salvo em ${game.savedAt || game.createdAt}</span>
+            ${latestDraw ? `<span class="px-2.5 py-1 rounded-lg font-extrabold ${prizeInfo.cls}">Conc. #${latestDraw.numero}: ${prizeInfo.label}</span>` : ''}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    /***************************************************************************
+     * 7. EXPORTAÇÃO PROFISSIONAL EM TXT E PDF
+     ***************************************************************************/
+    function getGamesListForExport(source) {
+      if (source === 'current') {
+        return appState.generatedGames[appState.activeLottery] || [];
+      }
+      const filter = document.getElementById('saved-filter-lottery').value;
+      return appState.savedGames.filter((g) => filter === 'all' || g.lottery === filter);
+    }
+
+    function exportGamesToTXT(source) {
+      const games = getGamesListForExport(source);
+      if (games.length === 0) {
+        showToast('Não há jogos disponíveis para exportar.', 'warning');
+        return;
+      }
+
+      const lines = [
+        '============================================================',
+        'LOTOPRO CAIXA - JOGOS GERADOS (FONTE OFICIAL CAIXA)',
+        `Data de Exportação: ${new Date().toLocaleString('pt-BR')}`,
+        `Total de Jogos: ${games.length}`,
+        '============================================================',
+        '',
+      ];
+
+      games.forEach((g, idx) => {
+        const formattedNums = g.numbers.map(formatTwoDigits).join(' - ');
+        lines.push(`Jogo ${String(idx + 1).padStart(2, '0')} [${g.lotteryName}] (${g.numbers.length} dezenas)`);
+        lines.push(`Estratégia: ${g.modeLabel}`);
+        lines.push(`Dezenas: ${formattedNums}`);
+        lines.push('------------------------------------------------------------');
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LotoPro_Caixa_Jogos_${Date.now()}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('Arquivo TXT exportado com sucesso!', 'success');
+    }
+
+    function exportGamesToPDF(source) {
+      const games = getGamesListForExport(source);
+      if (games.length === 0) {
+        showToast('Não há jogos disponíveis para exportar em PDF.', 'warning');
+        return;
+      }
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('Biblioteca PDF ainda carregando. Tente novamente em instantes.', 'warning');
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+
+      // Cabeçalho estilizado
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, 210, 28, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      doc.text('LotoPro Caixa — Cartela Oficial de Apostas', 14, 13);
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')} | Fonte Exclusiva: Caixa Econômica Federal | Total: ${games.length} jogo(s)`, 14, 21);
+
+      let y = 38;
+
+      games.forEach((g, idx) => {
+        if (y > 270) {
+          doc.addPage();
+          y = 20;
+        }
+
+        const isMega = g.lottery === 'megasena';
+        doc.setFillColor(isMega ? 238 : 253, isMega ? 251 : 242, isMega ? 243 : 252);
+        doc.roundedRect(14, y - 5, 182, 22, 3, 3, 'F');
+
+        doc.setTextColor(isMega ? 0 : 147, isMega ? 102 : 0, isMega ? 51 : 137);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Jogo #${String(idx + 1).padStart(2, '0')} — ${g.lotteryName} (${g.numbers.length} dezenas)`, 18, y + 1);
+
+        doc.setTextColor(100, 116, 139);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Modo: ${g.modeLabel}`, 18, y + 6);
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(11);
+        doc.setFont('helvetica', 'bold');
+        doc.text(g.numbers.map(formatTwoDigits).join('   '), 18, y + 13);
+
+        y += 27;
+      });
+
+      doc.save(`LotoPro_Caixa_Cartelas_${Date.now()}.pdf`);
+      showToast('Arquivo PDF gerado e baixado com sucesso!', 'success');
+    }
+
+    /***************************************************************************
+     * 8. UTILITÁRIOS DE UI (TOASTS E MODAL DE CONFIRMAÇÃO SEM ALERT/CONFIRM)
+     ***************************************************************************/
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700',
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold flex items-center justify-between gap-3 fade-in ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s';
+        setTimeout(() => toast.remove(), 260);
+      }, 3600);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const btnCancel = document.getElementById('confirm-cancel');
+      const btnOk = document.getElementById('confirm-ok');
+
+      const close = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      btnCancel.onclick = close;
+      btnOk.onclick = () => {
+        close();
+        onConfirm();
+      };
+    }
+
+    /***************************************************************************
+     * 9. INICIALIZAÇÃO DO APLICATIVO
+     ***************************************************************************/
+    async function initApp() {
+      loadSavedGamesFromStorage();
+
+      for (const lottery of ['megasena', 'lotofacil']) {
+        let draws = await loadAllDrawsFromIndexedDB(lottery);
+        if (!draws || draws.length === 0) {
+          draws = buildOfflineBootstrapDataset(lottery);
+          await saveDrawsToIndexedDB(lottery, draws);
+        }
+        appState.dbData[lottery] = draws;
+        computeLotteryStatistics(lottery);
+      }
+
+      updateWelcomeDashboard();
+      updateLocalFileStatusUI();
+
+      // Tenta atualizar silenciosamente apenas o último concurso oficial da Caixa ao abrir
+      for (const lottery of ['megasena', 'lotofacil']) {
+        fetchOfficialCaixaContest(lottery)
+          .then(async (latest) => {
+            if (latest) {
+              await saveDrawsToIndexedDB(lottery, [latest]);
+              appState.dbData[lottery] = await loadAllDrawsFromIndexedDB(lottery);
+              computeLotteryStatistics(lottery);
+              updateWelcomeDashboard();
+            }
+          })
+          .catch(() => {
+            // Mantém operação 100% offline caso esteja sem conexão
+          });
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
