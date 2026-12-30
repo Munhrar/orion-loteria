@@ -21,10 +21,10 @@ jobs:
           node-version: 18
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci || npm install
 
       - name: Build Electron App
-        run: npm run dist
+        run: npx electron-builder --win --x64 --publish never
 
       - name: Upload Release Artifacts
         uses: softprops/action-gh-release@v2
