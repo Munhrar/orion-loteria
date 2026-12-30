@@ -1,31 +1,63 @@
-﻿{
-    "name":  "orion-loteria",
-    "version":  "1.1.0",
-    "description":  "Gerador e Analisador de Loterias - Orion",
-    "main":  "main.js",
-    "scripts":  {
-                    "start":  "electron .",
-                    "dist":  "electron-builder --win --x64"
-                },
-    "build":  {
-                  "appId":  "com.orion.loteria",
-                  "productName":  "Orion Loteria",
-                  "win":  {
-                              "target":  "nsis",
-                              "icon":  "banner.png"
-                          },
-                  "files":  [
-                                "index.html",
-                                "main.js",
-                                "banner.png",
-                                "package.json"
-                            ],
-                  "directories":  {
-                                      "output":  "release"
-                                  }
-              },
-    "devDependencies":  {
-                            "electron":  "^28.3.3",
-                            "electron-builder":  "^24.13.3"
-                        }
+{
+  "name": "orion-loteria",
+  "productName": "Orion Loteria",
+  "version": "1.0.0",
+  "description": "Gerador e analisador de jogos da Mega-Sena e Lotofácil",
+  "author": "Munhrar <noreply@users.noreply.github.com>",
+  "homepage": "https://github.com/Munhrar",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "prepare-app": "node scripts/prepare.js",
+    "start": "npm run prepare-app && electron .",
+    "test": "npm run prepare-app && node --test test/app.test.js",
+    "dist:win": "npm run prepare-app && electron-builder --win --publish never",
+    "dist:linux": "npm run prepare-app && electron-builder --linux --publish never"
+  },
+  "build": {
+    "appId": "br.orion.loteria",
+    "publish": null,
+    "productName": "Orion Loteria",
+    "files": [
+      "electron/**/*",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Orion-Loteria-Instalador-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Orion-Loteria-Portatil-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "executableName": "orion-loteria",
+      "artifactName": "Orion-Loteria-${version}-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "jspdf": "^2.5.2",
+    "tailwindcss": "^3.4.19",
+    "xlsx": "^0.18.5"
+  }
 }
